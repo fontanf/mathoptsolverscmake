@@ -781,18 +781,30 @@ if(MATHOPTSOLVERSCMAKE_USE_SMSPP)
         set(netCDFCxx_ROOT "${CMAKE_PREFIX_PATH}" CACHE PATH "" FORCE)
 
         # ZLIB_ROOT alone isn't enough: the vcpkg zlib port, built under the
-        # x64-windows-static triplet, names its static library "zs.lib" --
-        # not any of the names CMake's own bundled FindZLIB.cmake searches
-        # for ("z", "zlib", "zlibstatic", etc.), so its NAMES-based
-        # find_library() call can't find it regardless of the search path.
-        # Bypass that search entirely via FindZLIB.cmake's own documented
+        # x64-windows-static triplet, names its static library after none of
+        # the names CMake's own bundled FindZLIB.cmake searches for ("z",
+        # "zlib", "zlibstatic", etc.), so its NAMES-based find_library() call
+        # can't find it regardless of the search path. The name also depends
+        # on the port version: "zs.lib" up to zlib 1.3.x, "libzs.lib" since
+        # the port builds upstream zlib >= 1.4 (see the "-llibzs" its
+        # zlib.pc is rewritten to). So look it up under all these names,
+        # then bypass FindZLIB.cmake's own search via its documented
         # manual-override mechanism ("Allow ZLIB_LIBRARY to be set
         # manually"): pre-setting ZLIB_LIBRARY skips the search, and
         # ZLIB_LIBRARY_RELEASE is what actually ends up as the ZLIB::ZLIB
-        # target's IMPORTED_LOCATION_RELEASE.
+        # target's IMPORTED_LOCATION_RELEASE. If none is found, FindZLIB.cmake
+        # is left to its own search.
         set(ZLIB_ROOT "${CMAKE_PREFIX_PATH}" CACHE PATH "" FORCE)
-        set(ZLIB_LIBRARY "${CMAKE_PREFIX_PATH}/lib/zs.lib" CACHE FILEPATH "" FORCE)
-        set(ZLIB_LIBRARY_RELEASE "${CMAKE_PREFIX_PATH}/lib/zs.lib" CACHE FILEPATH "" FORCE)
+        list(TRANSFORM CMAKE_PREFIX_PATH APPEND "/lib"
+            OUTPUT_VARIABLE MATHOPTSOLVERSCMAKE_ZLIB_LIBRARY_DIRS)
+        find_library(MATHOPTSOLVERSCMAKE_VCPKG_ZLIB_LIBRARY
+            NAMES libzs zs zlib zlibstatic
+            PATHS ${MATHOPTSOLVERSCMAKE_ZLIB_LIBRARY_DIRS}
+            NO_DEFAULT_PATH)
+        if(MATHOPTSOLVERSCMAKE_VCPKG_ZLIB_LIBRARY)
+            set(ZLIB_LIBRARY "${MATHOPTSOLVERSCMAKE_VCPKG_ZLIB_LIBRARY}" CACHE FILEPATH "" FORCE)
+            set(ZLIB_LIBRARY_RELEASE "${MATHOPTSOLVERSCMAKE_VCPKG_ZLIB_LIBRARY}" CACHE FILEPATH "" FORCE)
+        endif()
     endif()
 
     # Only build the two modules we need (SMS++ core + BundleSolver, which
